@@ -16,4 +16,24 @@ export const LEVELS: readonly LevelDef[] = [
     xsb: ['  ####', '###  #', '# $  #', '# #$.##', '# . $ @#', '# .  ###', '######'].join('\n'),
     solution: 'lLLdlluuuRRurDlDDrdL',
   },
+  {
+    name: 'side-by-side',
+    xsb: ['  #####', '###@  #', '# $ # #', '# #. .#', '#  $  #', '#  $. #', '#######'].join('\n'),
+    solution: 'ddrddLUlldRRuUrruullDDrdLdlluuuRlddRRurrddLUruuullDDRddLUlldRR',
+  },
+  {
+    name: 'double-line',
+    xsb: [' ######', '##@.. #', '#   # #', '#   $ #', '## #$##', '#     #', '#  .$ #', '#######'].join('\n'),
+    solution: 'ddddrrrdLLuluuuurrrddLDuLulldRddrdrruLuuLulldRddldRRluuuuurrrddlddLdlUUUluRurrrddlLUdrddrdLulluUluRuRlddrU',
+  },
+  {
+    name: 'cross-corridor',
+    xsb: ['########', '#      #', '#. #$  #', '#    .##', '#. #  ##', '# $##$@#', '#.   $ #', '########'].join('\n'),
+    solution: 'dLUUUllluurrDurrdLdLLLdlddrUUlURuulDDDuuurrrrddlLLdlUdrddlUruuuurrDrddddLLLuuurR',
+  },
+  {
+    name: 'split-warehouse',
+    xsb: ['########', '#@  .  #', '#    . #', '# $ #  #', '# $  # #', '# $$ #.#', '#  #  .#', '########'].join('\n'),
+    solution: 'dddRUUddlddrUUUluRRRRdrdddlluLUUluRRurrDDDDuuuulldRurDDDuulllddllddrUUUluuRRlldRRR',
+  },
 ];

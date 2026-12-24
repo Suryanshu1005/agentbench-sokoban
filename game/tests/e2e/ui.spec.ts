@@ -247,7 +247,8 @@ test.describe('Sokoban UI', () => {
     await expect(page.getByTestId('cell-1-1')).toHaveAttribute('data-kind', 'player');
     await expect(page.getByTestId('cell-3-0')).toHaveCount(0);
 
-    await page.goto('/?level=4');
+    // Out of range level (greater than available levels)
+    await page.goto('/?level=999');
     await expect(page.getByTestId('cell-1-1')).toHaveAttribute('data-kind', 'player');
     await expect(page.getByTestId('cell-3-0')).toHaveCount(0);
 
@@ -301,5 +302,64 @@ test.describe('Sokoban UI', () => {
     await expect(page.getByTestId('move-count')).toHaveText('0');
     await expect(page.getByTestId('push-count')).toHaveText('0');
     await expect(page.getByTestId('cell-1-1')).toHaveAttribute('data-kind', 'player');
+  });
+
+  test('[AC-26] navigation controls support restart, previous, and next', async ({ page }) => {
+    await page.goto('/');
+
+    await expect(page.getByTestId('previous-button')).toBeDisabled();
+    await expect(page.getByTestId('next-button')).toBeDisabled();
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('move-count')).toHaveText('1');
+    await page.getByTestId('restart-button').click();
+    await expect(page.getByTestId('move-count')).toHaveText('0');
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('next-button')).toBeEnabled();
+    await page.getByTestId('next-button').click();
+    await expect(page).toHaveURL(/level=2/);
+    await expect(page.getByTestId('level-name')).toContainText('Level 2');
+    await expect(page.getByTestId('previous-button')).toBeEnabled();
+
+    await page.getByTestId('previous-button').click();
+    await expect(page).toHaveURL(/level=1/);
+  });
+
+  test('[AC-26] completing the final level shows the end message', async ({ page }) => {
+    const lastLevelIndex = LEVELS.length - 1;
+    await page.goto(`/?level=${lastLevelIndex + 1}`);
+
+    for (const char of LEVELS[lastLevelIndex].solution) {
+      await page.keyboard.press(mapCharToArrowKey(char));
+    }
+
+    await expect(page.getByTestId('win-message')).toContainText('Solved');
+    await expect(page.getByTestId('end-message')).toBeVisible();
+    await expect(page.getByText('The End')).toBeVisible();
+    await expect(page.getByTestId('next-button')).toBeDisabled();
+  });
+
+  test('[AC-29] player avatar appears after a move', async ({ page }) => {
+    await page.goto('/?level=2');
+
+    // Initial position
+    await expect(page.getByTestId('cell-3-2')).toHaveAttribute('data-kind', 'player');
+
+    // Move up to (2, 2)
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('cell-2-2')).toHaveAttribute('data-kind', 'player');
+
+    // Move down back to (3, 2)
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('cell-3-2')).toHaveAttribute('data-kind', 'player');
+
+    // Move right to (3, 3)
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('cell-3-3')).toHaveAttribute('data-kind', 'player');
+
+    // Move left back to (3, 2)
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('cell-3-2')).toHaveAttribute('data-kind', 'player');
   });
 });
