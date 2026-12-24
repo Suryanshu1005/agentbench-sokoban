@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Direction, GameState, Position } from '../contract/types';
 
 export interface Stage {
-  update(state: GameState, facing: Direction | null, won: boolean): void;
+  update(state: GameState, facing: Direction | null, won: boolean, stuck: ReadonlySet<string>): void;
+  setGhost(position: Position | null): void;
 }
 
 const PALETTE = {
@@ -169,6 +170,7 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
   const crateGeometry = new RoundedBoxGeometry(0.8, 0.8, 0.8, 3, 0.07);
   const crateMaterial = new THREE.MeshStandardMaterial({ map: crateTexture('#d6a66c', '#9a6a36'), roughness: 0.8 });
   const doneMaterial = new THREE.MeshStandardMaterial({ map: crateTexture('#6f8f72', '#3f5a43'), roughness: 0.8 });
+  const stuckMaterial = new THREE.MeshStandardMaterial({ map: crateTexture('#c9785a', '#7f3b24'), roughness: 0.8 });
   const crates = initial.boxes.map((b) => {
     const mesh = new THREE.Mesh(crateGeometry, crateMaterial);
     mesh.castShadow = true;
@@ -185,6 +187,16 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
   let hop = 1;
   let won = false;
   scene.add(player);
+
+  const ghost = createPlayer();
+  ghost.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.castShadow = false;
+    node.material = new THREE.MeshBasicMaterial({ color: 0x6b655a, transparent: true, opacity: 0.32, depthWrite: false });
+  });
+  ghost.visible = false;
+  const ghostTarget = new THREE.Vector3();
+  scene.add(ghost);
 
   const camera = new THREE.OrthographicCamera();
   const viewDir = new THREE.Vector3(0, 2.1, 1).normalize();
@@ -243,6 +255,7 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
     player.rotation.y += delta * Math.min(1, ease * 1.4);
 
     for (const crate of crates) crate.mesh.position.lerp(crate.target, ease);
+    if (ghost.visible) ghost.position.lerp(ghostTarget, ease);
 
     if (!reducedMotion) {
       const sway = Math.sin(t * 0.25) * 0.05;
@@ -253,7 +266,7 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
   });
 
   return {
-    update(state, facing, isWon) {
+    update(state, facing, isWon, stuck) {
       won = isWon;
       if (state.player.col !== playerTarget.x || state.player.row !== playerTarget.z) {
         hop = 0;
@@ -268,8 +281,17 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
         if (!next.has(crate.cell)) crate.cell = free.shift() ?? crate.cell;
         const [r, c] = crate.cell.split(',').map(Number);
         crate.target.set(c, 0.4, r);
-        crate.mesh.material = goalKeys.has(crate.cell) ? doneMaterial : crateMaterial;
+        crate.mesh.material = goalKeys.has(crate.cell) ? doneMaterial : stuck.has(crate.cell) ? stuckMaterial : crateMaterial;
       }
+    },
+    setGhost(position) {
+      if (!position) {
+        ghost.visible = false;
+        return;
+      }
+      ghostTarget.set(position.col, 0, position.row);
+      if (!ghost.visible) ghost.position.copy(ghostTarget);
+      ghost.visible = true;
     },
   };
 }
