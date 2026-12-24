@@ -1,0 +1,9 @@
+{
+  "name": "sokoban-two-agent",
+  "private": true,
+  "scripts": {
+    "agents": "npm --prefix orchestrator run agents",
+    "contract-check": "npm --prefix orchestrator run contract-check",
+    "dev": "npm --prefix game run dev"
+  }
+}
