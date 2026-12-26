@@ -3,34 +3,28 @@ import '@fontsource-variable/fraunces/full-italic.css';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './style.css';
-import { LEVELS } from '../contract/levels';
 import type { Direction, GameState, Position } from '../contract/types';
-import { isWon, parseLevel, reset, step, undo } from './index';
+import { isWon, parseLevel, reset, undo } from './index';
 import { LETTER_DIRECTION, hint, moveLetters, playerPath, starsFor, stuckBoxes, type Hint, type Stars } from './assist';
+import { levelHref, selectFromSearch } from './chapters';
 import { contentSections, initNavigation, levelStrip, siteFooter, siteHeader } from './content';
+import { makeStep, parseTerrain } from './mechanics';
 import { loadBest, recordRun, type BestRun } from './progress';
 import { createStage, reachableCells } from './stage';
 
 const arrow = (deg: number) =>
   `<svg viewBox="0 0 24 24" class="size-4" style="rotate:${deg}deg" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>`;
 
-function getSelectedLevelIndex(): number {
-  const params = new URLSearchParams(window.location.search);
-  const value = params.get('level');
-  if (!value) return 0;
-  const levelNumber = Number(value);
-  if (!Number.isInteger(levelNumber) || String(levelNumber) !== value.trim()) return 0;
-  if (levelNumber < 1 || levelNumber > LEVELS.length) return 0;
-  return levelNumber - 1;
-}
-
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element not found');
 
-const levelIndex = getSelectedLevelIndex();
-const levelDef = LEVELS[levelIndex];
+const { chapter, levelIndex } = selectFromSearch(window.location.search);
+const levels = chapter.levels;
+const levelDef = levels[levelIndex];
+const terrain = parseTerrain(levelDef.ice);
+const step = makeStep(terrain);
 let state: GameState = parseLevel(levelDef.xsb);
-const isLastLevel = levelIndex === LEVELS.length - 1;
+const isLastLevel = levelIndex === levels.length - 1;
 let movingDirection: Direction | null = null;
 let facing: Direction | null = null;
 let movementAnimationTimer: number | undefined;
@@ -60,7 +54,7 @@ app.innerHTML = `
 
   <main class="flex-1">
   <section id="play" aria-label="Play" class="scroll-mt-20 pb-16 pt-6">
-  ${levelStrip(levelIndex)}
+  ${levelStrip(chapter, levelIndex)}
   <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_372px]">
     <section aria-label="3D view" class="relative min-h-[460px] overflow-hidden rounded-[28px] border border-line bg-surface lg:min-h-[600px]">
       <div data-role="stage" class="absolute inset-0"></div>
@@ -68,7 +62,7 @@ app.innerHTML = `
 
       <div class="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-6 p-6 sm:p-8">
         <div>
-          <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-ink-soft">Warehouse ${pad(levelIndex + 1)} / ${pad(LEVELS.length)}</p>
+          <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-ink-soft">${chapter.id === 'classic' ? 'Warehouse' : chapter.title} ${pad(levelIndex + 1)} / ${pad(levels.length)}</p>
           <h1 data-testid="level-name" class="mt-3 font-display text-4xl leading-[0.95] tracking-tight sm:text-5xl">Level ${levelIndex + 1}<span class="sr-only">: </span><br /><em class="italic text-clay">${levelDef.name}</em></h1>
         </div>
         <dl class="flex gap-7">
@@ -89,10 +83,10 @@ app.innerHTML = `
 
       <div data-testid="end-message" hidden class="absolute inset-0 z-10 grid place-items-center bg-paper/75 p-6 backdrop-blur-[3px]">
         <div class="max-w-md text-center">
-          <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-clay">Campaign complete</p>
+          <p class="font-mono text-[11px] uppercase tracking-[0.25em] text-clay">${chapter.id === 'classic' ? 'Campaign' : `${chapter.title} chapter`} complete</p>
           <h2 class="mt-4 font-display text-7xl leading-none tracking-tight sm:text-8xl">The End</h2>
-          <p class="mx-auto mt-4 max-w-xs text-ink-soft">Every crate is home. You cleared all ${LEVELS.length} warehouses.</p>
-          <a href="?level=1" class="btn btn-outline mt-7 rounded-full px-6">Play again from level 1</a>
+          <p class="mx-auto mt-4 max-w-xs text-ink-soft">Every crate is home. You cleared all ${levels.length} ${chapter.id === 'classic' ? 'warehouses' : 'levels in this chapter'}.</p>
+          <a href="${levelHref(chapter, 0)}" class="btn btn-outline mt-7 rounded-full px-6">Play again from level 1</a>
         </div>
       </div>
 
@@ -100,6 +94,11 @@ app.innerHTML = `
     </section>
 
     <aside class="flex flex-col gap-5">
+      ${levelDef.lesson ? `
+      <section aria-label="Lesson" class="rounded-[24px] border border-clay/30 bg-clay-soft/50 p-5">
+        <h2 class="font-mono text-[11px] uppercase tracking-[0.22em] text-clay">${chapter.title} lesson</h2>
+        <p data-testid="lesson" class="mt-2 text-sm leading-relaxed text-ink">${levelDef.lesson}</p>
+      </section>` : ''}
       <section aria-label="Floor plan" class="rounded-[24px] border border-line bg-surface p-5">
         <div class="mb-4 flex items-center justify-between gap-3">
           <h2 class="font-mono text-[11px] uppercase tracking-[0.22em] text-ink-soft">Floor plan</h2>
@@ -107,6 +106,7 @@ app.innerHTML = `
             <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-crate"></span>Crate</li>
             <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-full border-2 border-clay"></span>Goal</li>
             <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-sage"></span>Stored</li>
+            ${terrain.ice.size ? '<li class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-ice"></span>Ice</li>' : ''}
           </ul>
         </div>
         <div class="grid place-items-center overflow-x-auto"><div data-testid="board" class="board"></div></div>
@@ -167,7 +167,7 @@ app.innerHTML = `
   </div>
   </section>
 
-  ${contentSections(levelIndex)}
+  ${contentSections(chapter, levelIndex)}
   </main>
 
   ${siteFooter()}
@@ -199,8 +199,10 @@ const stopButton = app.querySelector('[data-testid="replay-stop"]') as HTMLButto
 const padButtons = [...app.querySelectorAll<HTMLButtonElement>('[data-direction]')];
 
 board.style.gridTemplateColumns = `repeat(${state.width}, var(--cell))`;
+// Keep wide levels inside the sidebar card (about 300px of usable width).
+board.style.setProperty('--cell', `${Math.min(34, Math.floor((300 - (state.width - 1) * 3) / state.width))}px`);
 
-const stage = createStage(app.querySelector('[data-role="stage"]') as HTMLElement, state);
+const stage = createStage(app.querySelector('[data-role="stage"]') as HTMLElement, state, terrain.ice);
 if (!stage) (app.querySelector('[data-role="stage-fallback"]') as HTMLElement).hidden = false;
 
 const cells: HTMLElement[][] = [];
@@ -213,6 +215,7 @@ for (let r = 0; r < state.height; r++) {
     const cell = document.createElement('div');
     cell.setAttribute('data-testid', `cell-${r}-${c}`);
     cell.className = inside.has(`${r},${c}`) || wallKeys.has(`${r},${c}`) ? 'cell' : 'cell cell-void';
+    if (terrain.ice.has(`${r},${c}`)) cell.classList.add('is-ice');
     board.appendChild(cell);
     rowCells.push(cell);
   }
@@ -355,7 +358,7 @@ function render(): void {
 }
 
 function loadLevel(index: number): void {
-  if (index < 0 || index >= LEVELS.length) return;
+  if (index < 0 || index >= levels.length) return;
   const url = new URL(window.location.href);
   url.searchParams.set('level', String(index + 1));
   window.location.assign(url.toString());
@@ -381,7 +384,7 @@ function resetGhost(): void {
   window.clearInterval(ghostTimer);
   ghostTimer = undefined;
   ghostIndex = 0;
-  if (best) ghostPath = playerPath(initialState, best.letters);
+  if (best) ghostPath = playerPath(initialState, best.letters, step);
 }
 
 function startGhost(): void {
@@ -500,7 +503,7 @@ statusEl.addEventListener('click', (event) => {
 
 previousButton.addEventListener('click', () => loadLevel(levelIndex - 1));
 nextButton.addEventListener('click', () => {
-  if (isWon(state) && !replay && levelIndex < LEVELS.length - 1) loadLevel(levelIndex + 1);
+  if (isWon(state) && !replay && levelIndex < levels.length - 1) loadLevel(levelIndex + 1);
 });
 
 for (const button of padButtons) {

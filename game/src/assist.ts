@@ -1,5 +1,6 @@
 import type { Direction, GameState, Position, Snapshot } from '../contract/types';
 import { isWon, step } from './index';
+import type { StepFn } from './mechanics';
 
 export type Stars = 1 | 2 | 3;
 
@@ -43,12 +44,12 @@ export function hint(state: GameState, solution: string): Hint {
   };
 }
 
-export function applyLetter(state: GameState, letter: string): GameState {
-  return step(state, LETTER_DIRECTION[letter.toLowerCase()]);
+export function applyLetter(state: GameState, letter: string, stepFn: StepFn = step): GameState {
+  return stepFn(state, LETTER_DIRECTION[letter.toLowerCase()]);
 }
 
-export function applyLetters(state: GameState, letters: string): GameState {
-  return [...letters].reduce(applyLetter, state);
+export function applyLetters(state: GameState, letters: string, stepFn: StepFn = step): GameState {
+  return [...letters].reduce((current, letter) => applyLetter(current, letter, stepFn), state);
 }
 
 export function starsFor(moves: number, par: number): Stars {
@@ -58,23 +59,23 @@ export function starsFor(moves: number, par: number): Stars {
 }
 
 // Returns the canonical letters of a stored run if it legally solves the level, else null.
-export function validateRun(initial: GameState, letters: unknown): string | null {
+export function validateRun(initial: GameState, letters: unknown, stepFn: StepFn = step): string | null {
   if (typeof letters !== 'string' || !RUN_PATTERN.test(letters)) return null;
   let state = initial;
   for (const letter of letters) {
     if (isWon(state)) return null;
-    const next = applyLetter(state, letter);
+    const next = applyLetter(state, letter, stepFn);
     if (next.moves === state.moves) return null;
     state = next;
   }
   return isWon(state) ? moveLetters(state) : null;
 }
 
-export function playerPath(initial: GameState, letters: string): Position[] {
+export function playerPath(initial: GameState, letters: string, stepFn: StepFn = step): Position[] {
   const path = [initial.player];
   let state = initial;
   for (const letter of letters) {
-    state = applyLetter(state, letter);
+    state = applyLetter(state, letter, stepFn);
     path.push(state.player);
   }
   return path;

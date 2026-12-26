@@ -10,6 +10,7 @@ export interface Stage {
 const PALETTE = {
   tileA: 0xebe3d5,
   tileB: 0xe4dbcb,
+  ice: 0xcfe0e6,
   wall: 0x2d2a25,
   goal: 0xc96442,
   shirt: 0xc96442,
@@ -95,7 +96,7 @@ function createPlayer(): THREE.Group {
 }
 
 // Returns null when WebGL is unavailable; the 2D floor plan remains fully playable.
-export function createStage(container: HTMLElement, initial: GameState): Stage | null {
+export function createStage(container: HTMLElement, initial: GameState, ice: ReadonlySet<string> = new Set()): Stage | null {
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -109,7 +110,7 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.className = 'block size-full';
   container.appendChild(renderer.domElement);
 
@@ -138,10 +139,11 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
 
   const tileGeometry = new RoundedBoxGeometry(0.97, 0.14, 0.97, 2, 0.03);
   const tileMaterials = [PALETTE.tileA, PALETTE.tileB].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
+  const iceMaterial = new THREE.MeshStandardMaterial({ color: PALETTE.ice, roughness: 0.15, metalness: 0.05 });
   const inside = reachableCells(initial);
   for (const k of inside) {
     const [r, c] = k.split(',').map(Number);
-    const tile = new THREE.Mesh(tileGeometry, tileMaterials[(r + c) % 2]);
+    const tile = new THREE.Mesh(tileGeometry, ice.has(k) ? iceMaterial : tileMaterials[(r + c) % 2]);
     tile.position.set(c, -0.07, r);
     tile.receiveShadow = true;
     scene.add(tile);
@@ -238,10 +240,11 @@ export function createStage(container: HTMLElement, initial: GameState): Stage |
   fit();
   new ResizeObserver(fit).observe(container);
 
-  const clock = new THREE.Clock();
-  renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = clock.elapsedTime;
+  const timer = new THREE.Timer();
+  renderer.setAnimationLoop((timestamp) => {
+    timer.update(timestamp);
+    const dt = Math.min(timer.getDelta(), 0.05);
+    const t = timer.getElapsed();
     const ease = reducedMotion ? 1 : 1 - Math.pow(0.00002, dt);
 
     player.position.x += (playerTarget.x - player.position.x) * ease;

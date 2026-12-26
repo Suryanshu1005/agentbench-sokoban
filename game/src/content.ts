@@ -1,5 +1,6 @@
-import { LEVELS } from '../contract/levels';
+import { CHAPTERS, levelHref, type Chapter } from './chapters';
 import { parseLevel } from './index';
+import { parseTerrain } from './mechanics';
 import { loadBest } from './progress';
 import { reachableCells } from './stage';
 
@@ -34,7 +35,7 @@ const logo = `
 
 const githubIcon = `<svg viewBox="0 0 24 24" class="size-4" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>`;
 
-function miniBoard(xsb: string, size: number, inside?: Set<string>): string {
+function miniBoard(xsb: string, size: number, inside?: Set<string>, ice?: ReadonlySet<string>): string {
   const rows = xsb.split('\n');
   const width = Math.max(...rows.map((row) => row.length));
   const cells = rows
@@ -42,7 +43,7 @@ function miniBoard(xsb: string, size: number, inside?: Set<string>): string {
       Array.from({ length: width }, (_, c) => {
         const ch = row[c] ?? ' ';
         const kind = inside && ch === ' ' && !inside.has(`${r},${c}`) ? 'void' : (KIND[ch] ?? 'floor');
-        return `<span class="mini" data-kind="${kind}"></span>`;
+        return `<span class="mini${ice?.has(`${r},${c}`) ? ' is-ice' : ''}" data-kind="${kind}"></span>`;
       }),
     )
     .join('');
@@ -75,18 +76,24 @@ export function siteHeader(): string {
   </header>`;
 }
 
-export function levelStrip(levelIndex: number): string {
-  const chips = LEVELS.map((level, i) => {
+export function levelStrip(chapter: Chapter, levelIndex: number): string {
+  const tabs = CHAPTERS.map((c) => {
+    const active = c.id === chapter.id;
+    const tone = active ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-base-200 hover:text-ink';
+    return `<a href="${levelHref(c, 0)}" data-testid="chapter-${c.id}" ${active ? 'aria-current="page"' : ''}
+      class="rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${tone}">${c.title}</a>`;
+  }).join('');
+  const chips = chapter.levels.map((level, i) => {
     const current = i === levelIndex;
     const tone = current ? 'bg-ink text-paper' : 'text-ink-soft hover:bg-base-200 hover:text-ink';
-    return `<a href="?level=${i + 1}" title="${level.name}" ${current ? 'aria-current="page"' : ''}
+    return `<a href="${levelHref(chapter, i)}" title="${level.name}" ${current ? 'aria-current="page"' : ''}
       class="grid h-8 min-w-8 place-items-center rounded-full px-2 font-mono text-xs transition-colors ${tone}">${pad(i + 1)}</a>`;
   }).join('');
 
   return `
   <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-wrap items-center gap-3">
-      <span class="font-mono text-[11px] uppercase tracking-[0.22em] text-ink-soft">Campaign</span>
+      <nav aria-label="Chapters" class="flex items-center gap-1 rounded-full border border-line bg-surface/80 p-1">${tabs}</nav>
       <nav aria-label="Levels" class="flex items-center gap-1 rounded-full border border-line bg-surface/80 p-1">${chips}</nav>
     </div>
     <a href="#how-to-play" class="text-sm text-ink-soft underline-offset-4 transition-colors hover:text-ink hover:underline">New here? Learn the rules &rarr;</a>
@@ -147,20 +154,20 @@ function howToPlay(): string {
   </section>`;
 }
 
-function levelsSection(levelIndex: number): string {
-  const cards = LEVELS.map((level, i) => {
+function levelCards(chapter: Chapter, playing: Chapter, levelIndex: number): string {
+  return chapter.levels.map((level, i) => {
     const state = parseLevel(level.xsb);
     const moves = level.solution.length;
     const pushes = [...level.solution].filter((ch) => ch !== ch.toLowerCase()).length;
     const { label, tone } = difficulty(moves);
-    const current = i === levelIndex;
+    const current = chapter.id === playing.id && i === levelIndex;
     const best = loadBest(level);
     const stars = [1, 2, 3].map((n) => `<span class="${best && n <= best.stars ? 'text-clay' : 'text-line'}">&#9733;</span>`).join('');
     return `
     <li>
-      <a href="?level=${i + 1}" ${current ? 'aria-current="page"' : ''} class="group flex h-full flex-col rounded-[22px] border bg-surface p-4 transition hover:-translate-y-0.5 hover:border-ink ${current ? 'border-ink' : 'border-line'}">
+      <a href="${levelHref(chapter, i)}" ${current ? 'aria-current="page"' : ''} class="group flex h-full flex-col rounded-[22px] border bg-surface p-4 transition hover:-translate-y-0.5 hover:border-ink ${current ? 'border-ink' : 'border-line'}">
         <div class="relative grid h-40 place-items-center rounded-2xl bg-paper">
-          ${miniBoard(level.xsb, 13, reachableCells(state))}
+          ${miniBoard(level.xsb, 13, reachableCells(state), parseTerrain(level.ice).ice)}
           ${current ? '<span class="absolute left-3 top-3 rounded-full bg-ink px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.15em] text-paper">Playing</span>' : ''}
         </div>
         <div class="mt-4 flex items-center justify-between">
@@ -169,22 +176,35 @@ function levelsSection(levelIndex: number): string {
         </div>
         <h3 class="mt-1 font-display text-2xl capitalize tracking-tight">${level.name.replace(/-/g, ' ')}</h3>
         <p class="mt-1 flex items-center gap-2 text-xs text-ink-soft"><span class="tracking-widest" aria-label="${best ? `${best.stars} of 3 stars` : 'Not solved yet'}">${stars}</span>${best ? `best ${best.moves}` : 'not solved yet'}</p>
+        ${level.lesson ? `<p class="mt-2 text-xs leading-relaxed text-ink-soft">${level.lesson}</p>` : ''}
         <p class="mt-auto pt-3 font-mono text-[11px] leading-relaxed text-ink-soft">${state.boxes.length} crates &middot; ${state.width}&times;${state.height} &middot; par ${moves} moves / ${pushes} pushes</p>
       </a>
     </li>`;
   }).join('');
+}
+
+function levelsSection(playing: Chapter, levelIndex: number): string {
+  const total = CHAPTERS.reduce((n, c) => n + c.levels.length, 0);
+  const groups = CHAPTERS.map((chapter) => `
+    <div class="mt-12">
+      <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h3 class="font-display text-3xl tracking-tight">${chapter.title}</h3>
+        <p class="text-sm text-ink-soft">${chapter.blurb}</p>
+      </div>
+      <ul class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">${levelCards(chapter, playing, levelIndex)}</ul>
+    </div>`).join('');
 
   return `
   <section id="levels" class="scroll-mt-20 border-t border-line py-20">
     <div class="flex flex-wrap items-end justify-between gap-6">
       <div class="max-w-xl">
         ${eyebrow('02 &mdash; Levels')}
-        ${heading(`${LEVELS.length} warehouses, rising difficulty.`)}
-        <p class="mt-5 leading-relaxed text-ink-soft">Start with a single crate and work up to cramped rooms where every push matters. Each level ships with a reference solution, replayed move by move to prove it can be won.</p>
+        ${heading(`${total} levels, ${CHAPTERS.length} rule sets.`)}
+        <p class="mt-5 leading-relaxed text-ink-soft">Start with a single crate and work up to cramped rooms where every push matters, then learn new mechanics one chapter at a time. Each level ships with a reference solution, replayed move by move to prove it can be won.</p>
       </div>
       <a href="?level=1" class="btn rounded-full border-line bg-surface font-medium shadow-none hover:border-ink">Start from level 1</a>
     </div>
-    <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">${cards}</ul>
+    ${groups}
   </section>`;
 }
 
@@ -198,7 +218,7 @@ function aboutSection(): string {
   const stats = [
     ['28', 'acceptance criteria'],
     ['2', 'sandboxed agents'],
-    [String(LEVELS.length), 'verified levels'],
+    [String(CHAPTERS.reduce((n, c) => n + c.levels.length, 0)), 'verified levels'],
   ];
 
   return `
@@ -231,7 +251,7 @@ function faqSection(): string {
     ['Is every level solvable?', 'Yes. Each level has a reference solution that is replayed one move at a time to confirm it ends with every crate stored.'],
     ['I pushed a crate into a corner. Now what?', 'That crate is stuck for good. Press U to undo as many moves as you need, or R to restart the level.'],
     ['Can I undo after solving a level?', 'Yes. Movement locks once every crate is stored, but U still steps back and R restarts.'],
-    ['Does my progress save?', 'No. Each level starts fresh. Use the campaign picker or the Levels section to jump anywhere.'],
+    ['Does my progress save?', 'Your best run and stars for each level are saved in this browser. A level itself always starts fresh.'],
     ['What is the 3D view?', 'A live three.js render of the same game state. The floor plan beside it is the exact board, and the two always match.'],
   ];
 
@@ -253,8 +273,8 @@ function faqSection(): string {
   </section>`;
 }
 
-export function contentSections(levelIndex: number): string {
-  return howToPlay() + levelsSection(levelIndex) + aboutSection() + faqSection();
+export function contentSections(chapter: Chapter, levelIndex: number): string {
+  return howToPlay() + levelsSection(chapter, levelIndex) + aboutSection() + faqSection();
 }
 
 export function siteFooter(): string {

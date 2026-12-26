@@ -1,6 +1,20 @@
-# Sokoban Two-Agent Project
+# AgentBench Sokoban
 
-A TypeScript Sokoban game built by two independent AI agents: a Builder implements the game and a Tester creates black-box tests from the same specification.
+A TypeScript Sokoban game whose core rules were built by two independent AI agents: a Builder implements the game and a Tester creates black-box tests from the same specification. On top of that core, the game adds a 3D view, assist tools and a chapter of new mechanics.
+
+## Game Features
+
+- **3D view + floor plan:** a live three.js render of the level next to the exact 2D board. Both always show the same state.
+- **Chapters:** *Classic* (7 levels, the original rules) and *Ice* (9 levels), where a pushed crate slides across ice until something stops it.
+- **Assist tools:**
+  - **Hint (`H`):** shows the next move of the reference solution while your moves still match it; otherwise it offers a restart.
+  - **Watch:** replays the reference solution with pause and stop.
+  - **Par and stars:** 1–3 stars based on your moves compared with the reference solution.
+  - **Ghost:** races a ghost of your best run, saved in `localStorage` and re-validated by replay when loaded.
+  - **Corner warning:** flags a crate pushed into a corner that isn't a goal.
+- **Site:** sticky navigation with How to play, Levels, About and FAQ sections.
+
+Built with three.js, Tailwind CSS v4 and daisyUI 5. Fonts are installed as npm packages (no CDN).
 
 ## How It Works
 
@@ -39,13 +53,21 @@ flowchart LR
 
 ```text
 spec/sokoban.md                 Shared game specification
-game/contract/                  Read-only types and bundled levels
-game/src/                       Game logic and browser UI
+game/contract/                  Read-only types and classic levels
+game/src/index.ts               Core rules: parseLevel, step, isWon, undo, reset
+game/src/mechanics.ts           Ice rule layered on step(); identical to step() without ice
+game/src/chapters.ts            Chapters, ice levels and URL selection
+game/src/assist.ts              Pure helpers: hints, stars, run validation, stuck crates
+game/src/progress.ts            Best runs in localStorage
+game/src/stage.ts               three.js 3D view
+game/src/main.ts, content.ts    Page, controls and site content
 game/tests/unit/                Vitest unit tests
 game/tests/e2e/                 Playwright browser tests
 orchestrator/src/               Agent loop, tools, sandbox, logging, and commands
 runs/<timestamp>/               Logs, round reports, AC status, and disputes
 ```
+
+Game rules stay pure and separate from rendering. Every level ships with a reference solution that a test replays.
 
 ## Setup
 
@@ -87,16 +109,24 @@ npm --prefix game run build
 
 ## Game Interface
 
-Open `http://localhost:5173` or select a bundled level with `?level=N`, for example:
+Open `http://localhost:5173`. Pick a level with the chapter tabs and level chips, or by URL:
 
 ```text
-http://localhost:5173/?level=2
+http://localhost:5173/?level=2                 Classic level 2
+http://localhost:5173/?chapter=ice&level=1     Ice level 1
 ```
 
-- Arrow keys or `W/A/S/D`: move
-- `R`: reset
-- `U`: undo
-- Invalid or omitted level numbers load level 1
+| Key | Action |
+|---|---|
+| Arrow keys or `W/A/S/D` | Move |
+| `U` | Undo |
+| `R` | Restart |
+| `H` | Hint |
+| `Esc` | Stop a solution replay |
+
+Invalid or omitted level numbers load level 1 of the chapter.
+
+> Note: the agents' spec forbids runtime dependencies and the Builder writes to `game/src/`. Rerunning `npm run agents` would replace the current UI, so commit first.
 
 ## Run Artifacts
 

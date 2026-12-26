@@ -53,6 +53,7 @@
   --color-sage: #5f7f64;
   --color-crate: #d6a66c;
   --color-wall: #2d2a25;
+  --color-ice: #cfe0e6;
 }
 
 @layer base {
@@ -108,6 +109,12 @@
   }
 
   .cell.cell-void { background: transparent; }
+
+  .cell.is-ice:is([data-kind="floor"], [data-kind="goal"], [data-kind="player"], [data-kind="player-on-goal"]),
+  .mini.is-ice:is([data-kind="floor"], [data-kind="goal"], [data-kind="player"], [data-kind="player-on-goal"]) {
+    background: var(--color-ice);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.55);
+  }
 
   .cell.is-hint {
     outline: 2px solid var(--color-clay);
